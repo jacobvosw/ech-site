@@ -28,6 +28,28 @@
     if (found) sessionStorage.setItem('ech_src', JSON.stringify(src));
   } catch (e) { src = {}; }
 
+
+  var QKEY = 'ech_pending';
+  function pending() { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch (e) { return []; } }
+  function save(list) { try { localStorage.setItem(QKEY, JSON.stringify(list.slice(-5))); } catch (e) {} }
+  function deliver(body, attempt) {
+    var list = pending();
+    if (list.indexOf(body) === -1) { list.push(body); save(list); }
+    fetch(ENDPOINT, {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: body
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (String(d.success) !== 'true') throw new Error(d.message || 'failed');
+      save(pending().filter(function (b) { return b !== body; }));
+    }).catch(function (err) {
+      if (window.console) console.warn('Form delivery failed:', err && err.message);
+      if (attempt < 2) setTimeout(function () { deliver(body, attempt + 1); }, 4000 * (attempt + 1));
+    });
+  }
+  // Retry anything left over from an earlier visit.
+  pending().forEach(function (b) { deliver(b, 1); });
+
   document.querySelectorAll('form.leadform').forEach(function (form) {
     var status = form.querySelector('.status');
     var btn = form.querySelector('button');
@@ -66,34 +88,14 @@
       data.Source = [src.utm_source, src.utm_medium, src.utm_campaign, src.utm_content].filter(Boolean).join(' / ') || (src.referrer || 'direct');
       data['First page'] = src.landing || location.pathname;
 
-      btn.disabled = true; btn.textContent = 'Sending...';
-      status.className = 'status'; status.textContent = '';
-
-      fetch(ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(data)
-      }).then(function (r) { return r.json(); }).then(function (d) {
-        if (String(d.success) !== 'true') {
-          // First-ever submission: the form service emails the owner an activation link and reports "needs Activation".
-          if (/activat/i.test(d.message || '')) {
-            btn.textContent = btnText; btn.disabled = false;
-            status.className = 'status err';
-            status.textContent = 'Site owner: check your inbox (and spam) for the "Activate Form" email from FormSubmit, click it, then submit again.';
-            return;
-          }
-          throw new Error(d.message || 'failed');
-        }
-        form.reset();
-        btn.textContent = 'Sent';
-        status.className = 'status ok';
-        status.textContent = form.getAttribute('data-thanks') || 'Thank you. Jacob will reach out to you personally.';
-      }).catch(function (err) {
-        if (window.console) console.warn('Form error:', err && err.message);
-        btn.disabled = false; btn.textContent = btnText;
-        status.className = 'status err';
-        status.textContent = 'That did not go through. Please try again in a moment.';
-      });
+      // The form service can take 10+ seconds to answer, so confirm to the visitor right away
+      // and deliver in the background. Anything undelivered is kept and retried on the next page view.
+      var body = JSON.stringify(data);
+      form.reset();
+      btn.disabled = true; btn.textContent = 'Sent';
+      status.className = 'status ok';
+      status.textContent = form.getAttribute('data-thanks') || 'Thank you. Jacob will reach out to you personally.';
+      deliver(body, 0);
     });
   });
 })();
