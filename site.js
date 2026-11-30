@@ -74,12 +74,22 @@
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify(data)
       }).then(function (r) { return r.json(); }).then(function (d) {
-        if (String(d.success) !== 'true') throw new Error(d.message || 'failed');
+        if (String(d.success) !== 'true') {
+          // First-ever submission: the form service emails the owner an activation link and reports "needs Activation".
+          if (/activat/i.test(d.message || '')) {
+            btn.textContent = btnText; btn.disabled = false;
+            status.className = 'status err';
+            status.textContent = 'Site owner: check your inbox (and spam) for the "Activate Form" email from FormSubmit, click it, then submit again.';
+            return;
+          }
+          throw new Error(d.message || 'failed');
+        }
         form.reset();
         btn.textContent = 'Sent';
         status.className = 'status ok';
         status.textContent = form.getAttribute('data-thanks') || 'Thank you. Jacob will reach out to you personally.';
-      }).catch(function () {
+      }).catch(function (err) {
+        if (window.console) console.warn('Form error:', err && err.message);
         btn.disabled = false; btn.textContent = btnText;
         status.className = 'status err';
         status.textContent = 'That did not go through. Please try again in a moment.';
