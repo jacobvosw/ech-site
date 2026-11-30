@@ -96,6 +96,13 @@
       status.className = 'status ok';
       status.textContent = form.getAttribute('data-thanks') || 'Thank you. Jacob will reach out to you personally.';
       deliver(body, 0);
+      // Report the lead to the ad platform (ChatGPT ads conversion tracking).
+      try {
+        if (window.oaiq) {
+          var eid = 'lead-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+          window.oaiq('measure', 'lead_created', { type: 'customer_action' }, { event_id: eid });
+        }
+      } catch (e2) {}
     });
   });
 })();
