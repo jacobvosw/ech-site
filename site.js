@@ -1,62 +1,89 @@
 (function () {
-  // Notification destination for the form; not displayed anywhere on the page.
+  // Notification destination for the forms; not displayed anywhere on the page.
   var TO = ['jacob', 'equitycommercialholdings.com'].join('@');
   var ENDPOINT = 'https://formsubmit.co/ajax/' + TO;
+
+  var LABELS = {
+    name: 'Name', company: 'Company', email: 'Email', phone: 'Phone', location: 'Location',
+    revenue: 'Annual revenue', earnings: 'Owner earnings / EBITDA', timing: 'Timing',
+    segments: 'Segments', notes: 'Notes', accredited: 'Accredited investor',
+    check: 'Typical investment size', investor_type: 'Investor type'
+  };
 
   var yr = document.getElementById('yr');
   if (yr) yr.textContent = new Date().getFullYear();
 
-  var form = document.getElementById('lead');
-  var status = document.getElementById('status');
-  if (!form) return;
-
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var f = form.elements, ok = true;
-    ['name', 'company', 'email'].forEach(function (n) {
-      var el = f[n], good = el.value.trim() !== '' && (n !== 'email' || /^\S+@\S+\.\S+$/.test(el.value.trim()));
-      el.classList.toggle('bad', !good);
-      if (!good) ok = false;
+  // Remember where the visitor came from (ad tags and referrer) for the whole visit.
+  var src = {};
+  try {
+    src = JSON.parse(sessionStorage.getItem('ech_src') || '{}');
+    var q = new URLSearchParams(location.search), found = false;
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) {
+      if (q.get(k)) { src[k] = q.get(k).slice(0, 120); found = true; }
     });
-    if (!ok) { status.className = 'status err'; status.textContent = 'Please add your name, company and a valid email.'; return; }
-    if (f._honey.value) return; // bot
+    if (!src.referrer && document.referrer && document.referrer.indexOf(location.hostname) === -1) {
+      src.referrer = document.referrer.slice(0, 200); found = true;
+    }
+    if (!src.landing) { src.landing = location.pathname; found = true; }
+    if (found) sessionStorage.setItem('ech_src', JSON.stringify(src));
+  } catch (e) { src = {}; }
 
-    var segs = [];
-    form.querySelectorAll('input[name=segments]:checked').forEach(function (c) { segs.push(c.value); });
-
+  document.querySelectorAll('form.leadform').forEach(function (form) {
+    var status = form.querySelector('.status');
     var btn = form.querySelector('button');
-    btn.disabled = true; btn.textContent = 'Sending...';
-    status.className = 'status'; status.textContent = '';
+    var btnText = btn.textContent;
 
-    fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({
-        _subject: 'ECH site inquiry: ' + f.company.value.trim(),
-        _template: 'table',
-        _captcha: 'false',
-        _replyto: f.email.value.trim(),
-        Name: f.name.value.trim(),
-        Company: f.company.value.trim(),
-        Email: f.email.value.trim(),
-        Phone: f.phone.value.trim() || '-',
-        Location: f.location.value.trim() || '-',
-        'Annual revenue': f.revenue.value || '-',
-        'Owner earnings / EBITDA': f.earnings.value.trim() || '-',
-        Timing: f.timing.value || '-',
-        Segments: segs.join(', ') || '-',
-        Notes: f.notes.value.trim() || '-'
-      })
-    }).then(function (r) { return r.json(); }).then(function (d) {
-      if (String(d.success) !== 'true') throw new Error(d.message || 'failed');
-      form.reset();
-      btn.textContent = 'Sent';
-      status.className = 'status ok';
-      status.textContent = 'Thank you. Jacob will reach out to you personally.';
-    }).catch(function () {
-      btn.disabled = false; btn.textContent = 'Send it to Jacob';
-      status.className = 'status err';
-      status.textContent = 'That did not go through. Please try again in a moment.';
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var ok = true, data = {}, groups = {};
+
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name || el.name.charAt(0) === '_') return;
+        var label = LABELS[el.name] || el.name;
+        if (el.type === 'checkbox') {
+          groups[label] = groups[label] || [];
+          if (el.checked) groups[label].push(el.value);
+          return;
+        }
+        var v = el.value.trim();
+        var good = !el.required || (v !== '' && (el.type !== 'email' || /^\S+@\S+\.\S+$/.test(v)));
+        el.classList.toggle('bad', !good);
+        if (!good) ok = false;
+        data[label] = v || '-';
+      });
+      Object.keys(groups).forEach(function (k) { data[k] = groups[k].join(', ') || '-'; });
+
+      if (!ok) { status.className = 'status err'; status.textContent = 'Please fill in the highlighted fields.'; return; }
+      if (form.elements._honey && form.elements._honey.value) return; // bot
+
+      var kind = form.getAttribute('data-kind') || 'ECH site inquiry';
+      var who = data.Company && data.Company !== '-' ? data.Company : data.Name;
+      data._subject = kind + ': ' + who;
+      data._template = 'table';
+      data._captcha = 'false';
+      data._replyto = data.Email;
+      data.Page = location.pathname;
+      data.Source = [src.utm_source, src.utm_medium, src.utm_campaign, src.utm_content].filter(Boolean).join(' / ') || (src.referrer || 'direct');
+      data['First page'] = src.landing || location.pathname;
+
+      btn.disabled = true; btn.textContent = 'Sending...';
+      status.className = 'status'; status.textContent = '';
+
+      fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(data)
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (String(d.success) !== 'true') throw new Error(d.message || 'failed');
+        form.reset();
+        btn.textContent = 'Sent';
+        status.className = 'status ok';
+        status.textContent = form.getAttribute('data-thanks') || 'Thank you. Jacob will reach out to you personally.';
+      }).catch(function () {
+        btn.disabled = false; btn.textContent = btnText;
+        status.className = 'status err';
+        status.textContent = 'That did not go through. Please try again in a moment.';
+      });
     });
   });
 })();
