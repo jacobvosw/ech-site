@@ -1,10 +1,8 @@
 (function () {
-  // Address is assembled here so it is not sitting in the page markup for scrapers.
+  // Notification destination for the form; not displayed anywhere on the page.
   var TO = ['jacob', 'equitycommercialholdings.com'].join('@');
   var ENDPOINT = 'https://formsubmit.co/ajax/' + TO;
 
-  var mail = document.getElementById('mail');
-  if (mail) { mail.textContent = TO; mail.href = 'mailto:' + TO; }
   var yr = document.getElementById('yr');
   if (yr) yr.textContent = new Date().getFullYear();
 
@@ -58,7 +56,7 @@
     }).catch(function () {
       btn.disabled = false; btn.textContent = 'Send it to Jacob';
       status.className = 'status err';
-      status.textContent = 'That did not go through. Please call or text 325-518-2704, or email ' + TO + '.';
+      status.textContent = 'That did not go through. Please try again in a moment.';
     });
   });
 })();
