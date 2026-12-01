@@ -4,7 +4,7 @@
   var ENDPOINT = 'https://formsubmit.co/ajax/' + TO;
 
   var LABELS = {
-    name: 'Name', company: 'Company', email: 'Email', phone: 'Phone', location: 'Location',
+    name: 'Name', company: 'Company', email: 'Email', phone: 'Phone', location: 'Location', industry: 'Industry',
     revenue: 'Annual revenue', earnings: 'Owner earnings / EBITDA', timing: 'Timing',
     segments: 'Segments', notes: 'Notes', accredited: 'Accredited investor',
     check: 'Typical investment size', investor_type: 'Investor type'
