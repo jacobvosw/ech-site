@@ -50,10 +50,32 @@
   // Retry anything left over from an earlier visit.
   pending().forEach(function (b) { deliver(b, 1); });
 
+  // Anonymous funnel steps for the ad platform: event names only, never what was typed.
+  function step(name) {
+    try { if (window.oaiq) window.oaiq('measure', 'custom', { type: 'custom' }, { custom_event_name: name }); } catch (e) {}
+  }
+  document.querySelectorAll('a[href="#talk"]').forEach(function (el) {
+    el.addEventListener('click', function () { if (!el._t) { el._t = 1; step('cta_clicked'); } });
+  });
+
   document.querySelectorAll('form.leadform').forEach(function (form) {
     var status = form.querySelector('.status');
     var btn = form.querySelector('button');
     var btnText = btn.textContent;
+
+    var seen = {};
+    function once(name) { if (!seen[name]) { seen[name] = 1; step(name); } }
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (en) { if (en.isIntersecting) { once('form_viewed'); io.disconnect(); } });
+      }, { threshold: 0.3 });
+      io.observe(form);
+    }
+    form.addEventListener('input', function (e) {
+      if (e.target && e.target.name === '_honey') return;
+      once('form_started');
+      if (e.target && e.target.type === 'email' && /^\S+@\S+\.\S+$/.test(e.target.value.trim())) once('form_email_entered');
+    });
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -75,7 +97,7 @@
       });
       Object.keys(groups).forEach(function (k) { data[k] = groups[k].join(', ') || '-'; });
 
-      if (!ok) { status.className = 'status err'; status.textContent = 'Please fill in the highlighted fields.'; return; }
+      if (!ok) { once('form_submit_error'); status.className = 'status err'; status.textContent = 'Please fill in the highlighted fields.'; return; }
       if (form.elements._honey && form.elements._honey.value) return; // bot
 
       var kind = form.getAttribute('data-kind') || 'ECH site inquiry';
